@@ -1,0 +1,12 @@
+{
+  "name": "archmap-local",
+  "version": "0.1.0-rc.1",
+  "private": true,
+  "type": "module",
+  "description": "Check a small architecture model against tracked TypeScript imports and explore it offline.",
+  "scripts": {
+    "test": "bun test ./archmap.test.ts",
+    "check": "bun archmap.ts check"
+  },
+  "license": "Apache-2.0"
+}

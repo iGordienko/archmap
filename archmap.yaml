@@ -1,0 +1,33 @@
+model: 1
+system: { id: bikes, name: Wheelhouse, what: Reserve bicycles by the hour }
+layers:
+  - { id: ui, name: Counter, rank: 2, what: Handle requests }
+  - { id: domain, name: Domain, rank: 1, what: Apply rental rules }
+elements:
+  - { id: rider, kind: person, name: Rider, what: Needs a bicycle }
+  - { id: kiosk, kind: client, name: Kiosk, what: Displays a quote }
+  - { id: rentals, kind: process, name: Rental service, what: Prices each booking, runs: shop }
+  - { id: fleet, kind: store, name: Fleet, what: Available bicycles }
+  - { id: shop, kind: codebase, name: Shop, what: Rental application, code: [example/] }
+  - { id: counter, kind: component, name: Counter, in: shop, layer: ui, what: Quotes an available bicycle, code: [example/counter/] }
+  - { id: stock, kind: component, name: Stock, in: shop, layer: domain, what: Checks availability, code: [example/stock/] }
+  - { id: pricing, kind: component, name: Pricing, in: shop, layer: domain, what: Calculates the hourly rate, code: [example/pricing/] }
+relations:
+  - [rider, kiosk, Chooses a bicycle]
+  - [kiosk, rentals, Requests a quote]
+  - [rentals, fleet, Reads availability]
+  - [counter, stock, Checks a bicycle]
+flows:
+  - id: quote
+    name: Get a quote
+    steps:
+      - [rider, kiosk, Select a bike]
+      - [kiosk, rentals, Request a quote]
+      - [rentals, counter, Prepare the quote]
+      - [counter, stock, Count remaining bikes]
+      - [counter, pricing, Calculate the price]
+views:
+  - { id: modules, name: Shop, in: shop }
+tree:
+  coverage:
+    - { under: example/ }
