@@ -1,3 +1,4 @@
+#!/usr/bin/env bun
 // Author: Igor Gordienko
 // Keep runtime relationships explicit. Recompute code dependencies from the checkout on every invocation.
 import { readFileSync } from "node:fs";

@@ -1,70 +1,117 @@
 # ArchMap
 
-**Which features depend on the code I am about to change?**
+**The architecture diagram that fails CI when it stops being true.**
 
-ArchMap connects a small YAML model to imports in a Git working tree.
-Ask about a path, check a declared dependency in CI, or open a standalone
-interactive diagram. The CLI runs locally with Bun and Git, without a server,
-an API key or a package install.
+![A refactor drops an import, the map notices and the check exits with 1](assets/demo.gif)
 
-## Try it on a bicycle rental shop
+Every team has a beautiful architecture diagram. It was accurate for about a week.
 
-Use Bun 1.4 and Git on Linux. From a Git checkout of this project run:
+ArchMap keeps yours honest. You describe the system in one small YAML file, ArchMap measures the real imports in your Git tree, and `check` turns red the moment the two disagree.
+
+The same map answers the question your coding agent should ask before it edits anything: **what breaks if I touch this?**
+
+## Try it in 30 seconds
+
+You need [Bun](https://bun.sh) 1.4+ and Git. No account, no server, no API key.
 
 ```sh
-bun test ./archmap.test.ts
+git clone https://github.com/iGordienko/archmap && cd archmap
 bun archmap.ts check
-bun archmap.ts where example/stock/index.ts
 bun archmap.ts impact stock
-bun archmap.ts html --out map.html
+bun archmap.ts html --out map.html   # open it, it works offline
 ```
 
-Starting from a source ZIP? Extract into a fresh directory, enter the directory
-containing this README and run `git init` and `git add .` first. A commit is optional.
+Now break it: delete the `../stock` import in `example/counter/index.ts` and run `check` again.
 
-Open **map.html** offline. Select **Shop**, then **Stock**. You can trace
-the incoming import from Counter and the scenario **Get a quote**.
-In a disposable copy, remove the import of `../stock` in the counter
-and run `check` again. The declared link has lost its supporting import.
-The command exits with status 1. This is a useful check even when a refactor
-still passes its own tests.
+## Ask before you edit
 
-## Bring a repository
+```console
+$ bun archmap.ts impact stock
+stock: Checks availability
+imported by 1 elements:
+  counter (1 imports): Quotes an available bicycle
+runtime callers:
+  counter: Checks a bicycle
+scenarios that pass through it:
+  quote: Get a quote
+```
 
-Start with the included `archmap.yaml` in the target Git root. Replace the shop
-with one codebase, two components and a relationship worth checking. Run
-`bun /path/to/archmap.ts check --root /path/to/repository`.
-Use `--model <relative-path>` for another model in that repository.
+A few lines instead of a dozen opened files, and it names the **user scenario** at stake along with the modules.
 
-* Paths in `code` are relative to the repository. End directories with a slash.
-  Exact files win, followed by the longest matching directory.
-* Components belong to a codebase via `in`. Lower layer ranks are foundations.
-  Imports from a lower rank to a higher one are reported as debt.
-* Declare runtime calls explicitly. A relation between code elements requires
-  a measured import in the given direction. Flow steps can also follow
-  containment or a dependency in reverse.
-* Use `tree.coverage` to flag new directories that lack an owner.
-  Inspect unresolved imports before relying on a graph.
+### Give it to your coding agent
 
-## Interfaces
+Paste this into `CLAUDE.md` or `AGENTS.md`:
 
-| Command | Result |
+```md
+Before editing a file run `bunx github:iGordienko/archmap where <path>`.
+Before changing a component run `bunx github:iGordienko/archmap impact <id>`.
+After moving code run `bunx github:iGordienko/archmap check` and fix what it reports.
+```
+
+### Give it to CI
+
+```yaml
+- uses: actions/checkout@v4
+- uses: oven-sh/setup-bun@v2
+- run: bunx github:iGordienko/archmap check
+```
+
+## See it
+
+One self-contained HTML file. Zoom from the whole system down to a component, or walk a user scenario step by step.
+
+![Stepping through the "Get a quote" scenario](assets/map.png)
+
+## Map your own repository
+
+Put an `archmap.yaml` in the root. Two components and one relation are enough to start:
+
+```yaml
+model: 1
+system: { id: shop, name: My shop, what: Sells things }
+layers:
+  - { id: ui, name: UI, rank: 2, what: Talks to people }
+  - { id: core, name: Core, rank: 1, what: Knows the rules }
+elements:
+  - { id: app, kind: codebase, name: App, what: The application, code: [src/] }
+  - { id: web, kind: component, in: app, layer: ui, what: Pages, code: [src/web/] }
+  - { id: cart, kind: component, in: app, layer: core, what: Cart rules, code: [src/cart/] }
+relations:
+  - [web, cart, Adds an item]
+```
+
+- **Relations are promises.** `web → cart` needs a real import behind it, or `check` fails.
+- **Layers have a direction.** An import from a lower rank up to a higher one is reported as debt.
+- **Nothing hides.** Add `tree.coverage` and a new directory without an owner fails the check.
+- **Scenarios are first class.** Describe a user journey in `flows`, then `impact` tells you which ones a change touches.
+
+The full example is in [archmap.yaml](archmap.yaml).
+
+## Commands
+
+| Command | What you get |
 | --- | --- |
-| `brief [id]` | Compact index or a single component |
-| `where <path>` | Owner, parents, neighbours |
-| `impact <id>` | Direct importers, declared runtime callers and scenarios |
-| `check` | Fails on structural drift. Debt and unresolved imports are advisory. |
-| `json`, `html` | Measured graph or interactive offline map |
-| `mermaid`, `likec4` | Runtime flowchart or architecture DSL |
+| `check` | Exit 1 when the model and the code disagree |
+| `where <path>` | Who owns this file, and its neighbours |
+| `impact <id>` | Importers, runtime callers and scenarios at stake |
+| `brief [id]` | The whole system as a compact index, or one component |
+| `html` | The interactive offline map |
+| `mermaid`, `likec4`, `json` | Take the model elsewhere |
 
-For programmatic use, import `loadModel`, `measure`, `check` and `impact`
-from `./archmap.ts`. Importing the module does not run the CLI.
+Use `--root <repository>` and `--model <path>` to point it somewhere else.
 
-## Scope and trust
+## How it compares
 
-This preview uses syntactic import patterns for JS, TS and Svelte. Computed
-paths, complex workspace exports, comments and generated code can cause
-missing or spurious edges. The results describe direct dependencies.
-They cannot prove that a feature works. Use only trusted checkouts and models.
-Reports can contain paths, descriptions, relationships and business scenarios.
-Review them before sharing. The renderer makes no external requests.
+[dependency-cruiser](https://github.com/sverweij/dependency-cruiser) checks rules over imports, in far more depth than ArchMap. [LikeC4](https://github.com/likec4/likec4) draws beautiful models. ArchMap lives between them: a small model **tied to** measured imports, with answers short enough for an agent's context. It exports to LikeC4, so you can use both.
+
+## Honest limits
+
+This is an early preview for **JavaScript, TypeScript and Svelte**, on Linux so far. Imports are found by syntax patterns: computed paths, complex workspace exports and code inside comments can add or hide an edge. It sees direct dependencies and does not prove that a feature works. Run it on code you trust, and look through a map before publishing it, because it contains your paths and descriptions.
+
+## Help shape it
+
+Tried it on a real repository? [Tell me what it got wrong](https://github.com/iGordienko/archmap/issues). Missed imports and languages you need are the most useful reports.
+
+If your diagrams have ever lied to you, a ⭐ helps others find this.
+
+Apache-2.0 · by [Igor Gordienko](https://github.com/iGordienko)
